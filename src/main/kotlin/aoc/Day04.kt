@@ -20,23 +20,25 @@ object Day04 {
     }
 
     fun part1(barcode: String): Int {
-        for (size in 1..barcode.length) {
-            var matches = 0
-            outer@ for (i in 0 until size) {
-                val visited = mutableSetOf<Char>()
-                val firstChar = barcode[i]
-                visited.add(firstChar)
-                for (j in i + size until barcode.length step size) {
-                    visited.add(barcode[j])
+        val unknown = '?'
+        for (instructionSize in 1..barcode.length) {
+            val instruction = CharArray(instructionSize) { unknown }
+            var isValid = true
+            inner@ for (i in barcode.indices) {
+                val char = barcode[i]
+                if (char == '?') {
+                    continue
                 }
-                val expectedCount = if (visited.contains('?') && visited.size > 1) 2 else 1
-                if (visited.size != expectedCount) {
-                    break@outer
+                val instructionIndex = i % instructionSize
+                if (instruction[instructionIndex] == unknown) {
+                    instruction[instructionIndex] = char
+                } else if (instruction[instructionIndex] != char) {
+                    isValid = false
+                    break@inner
                 }
-                matches++
             }
-            if (matches == size) {
-                return size
+            if (isValid) {
+                return instructionSize
             }
         }
         return barcode.length
