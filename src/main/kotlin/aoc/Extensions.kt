@@ -2,7 +2,6 @@ package aoc
 
 import java.io.File
 import kotlin.system.measureNanoTime
-import kotlin.system.measureTimeMillis
 
 fun readValues(path: String): List<String> {
     return File("inputs/$path").readLines()
