@@ -20,14 +20,13 @@ object Day04 {
     }
 
     fun part1(barcode: String): Int {
-        var instructionSize = 1
-        while (instructionSize < barcode.length) {
+        for (size in 1..barcode.length) {
             var matches = 0
-            outer@ for (i in 0 until instructionSize) {
+            outer@ for (i in 0 until size) {
                 val visited = mutableSetOf<Char>()
                 val firstChar = barcode[i]
                 visited.add(firstChar)
-                for (j in i + instructionSize until barcode.length step instructionSize) {
+                for (j in i + size until barcode.length step size) {
                     visited.add(barcode[j])
                 }
                 val expectedCount = if (visited.contains('?') && visited.size > 1) 2 else 1
@@ -36,10 +35,9 @@ object Day04 {
                 }
                 matches++
             }
-            if (matches == instructionSize) {
-                return instructionSize
+            if (matches == size) {
+                return size
             }
-            instructionSize++
         }
         return barcode.length
     }
