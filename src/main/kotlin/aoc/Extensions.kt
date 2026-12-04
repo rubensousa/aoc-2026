@@ -16,6 +16,7 @@ fun Any?.printObject() = println(this)
 
 fun printAndReport(action: () -> Any) {
     var output: Any?
+    action()
     val time = measureNanoTime {
         output = action()
     }
