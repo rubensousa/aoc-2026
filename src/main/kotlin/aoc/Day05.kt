@@ -14,7 +14,7 @@ object Day05 {
         var currentValues = setOf(0)
         repeat(3) {
             currentValues = currentValues.flatMap { value ->
-                buttons.map { button -> press(currentValue =  value, button = button) }
+                buttons.map { button -> press(currentValue = value, button = button) }
             }.toSet()
             visited.addAll(currentValues)
         }
@@ -27,14 +27,11 @@ object Day05 {
         stack.add(0)
         while (stack.isNotEmpty()) {
             val current = stack.removeFirst()
-            if (visited.contains(current)) {
-                continue
-            }
-            visited.add(current)
             buttons.forEach { button ->
                 val nextValue = press(current, button)
-                if (nextValue.toString().length <= 4) {
+                if (!visited.contains(nextValue)) {
                     stack.add(nextValue)
+                    visited.add(nextValue)
                 }
             }
         }
@@ -42,7 +39,7 @@ object Day05 {
     }
 
     private fun press(currentValue: Int, button: MicrowaveButton): Int {
-        return when (button) {
+        val nextValue = when (button) {
             is MicrowaveButton.Append -> currentValue * 10 + button.value
             is MicrowaveButton.Multiply -> currentValue * button.value
             is MicrowaveButton.Divide -> currentValue / button.value
@@ -52,12 +49,11 @@ object Day05 {
             MicrowaveButton.Octal -> Integer.toOctalString(currentValue).toInt()
             MicrowaveButton.RemoveLastDigit -> currentValue / 10
         }
+        if (nextValue.toString().length > 4) {
+            return currentValue
+        }
+        return nextValue
     }
-
-    data class Traversal(
-        val presses: Int,
-        val value: Int
-    )
 
     // [oct] [bksp] [6] [*9] [1->9] [/3] [*7] [0->9] [3]
     fun parseCommands(line: String): List<MicrowaveButton> {
@@ -70,13 +66,16 @@ object Day05 {
                 button.startsWith("*") -> {
                     MicrowaveButton.Multiply(button.substring(1).toInt())
                 }
+
                 button.startsWith("/") -> {
                     MicrowaveButton.Divide(button.substring(1).toInt())
                 }
+
                 button.contains("->") -> {
                     val (source, target) = button.split("->").map { it.toInt() }
                     MicrowaveButton.Replace(source, target)
                 }
+
                 else -> MicrowaveButton.Append(button.toInt())
             }
         }
