@@ -10,19 +10,13 @@ object Day05 {
     }
 
     fun part1(buttons: List<MicrowaveButton>): Int {
-        val stack = ArrayDeque<Traversal>()
         val visited = mutableSetOf<Int>()
-        stack.add(Traversal(presses = 0, value = 0))
-        while (stack.isNotEmpty()) {
-            val current = stack.removeFirst()
-            if (current.presses == 3) {
-                visited.add(current.value)
-                continue
-            }
-            buttons.forEach { button ->
-                val nextValue = press(current.value, button)
-                stack.add(Traversal(presses = current.presses + 1, value = nextValue))
-            }
+        var currentValues = setOf(0)
+        repeat(3) {
+            currentValues = currentValues.flatMap { value ->
+                buttons.map { button -> press(currentValue =  value, button = button) }
+            }.toSet()
+            visited.addAll(currentValues)
         }
         return visited.sum()
     }
