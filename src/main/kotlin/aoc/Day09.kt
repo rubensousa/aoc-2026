@@ -45,7 +45,7 @@ object Day09 {
         grid.fill()
 
         // We can have a loop that doesn't traverse the entire grid, so exit if this happens
-        if (grid.hasUnfinishedLoop()) {
+        if (grid.hasUnfinishedLoop) {
             return null
         }
 
@@ -90,7 +90,8 @@ object Day09 {
         var damagedTraces = count(DAMAGED)
             private set
 
-        private val traceCells = rows * columns - count(OBSTRUCTION)
+        var hasUnfinishedLoop = false
+            private set
 
         fun copy() = Grid(Array(rows) { cells[it].copyOf() })
 
@@ -98,11 +99,12 @@ object Day09 {
 
         fun isDamaged(point: Point) = this[point] == DAMAGED
 
-        fun isTrace(point: Point) = this[point] in VALID_TRACES
-
         fun set(point: Point, trace: Char) {
             cells[point.y][point.x] = trace
             damagedTraces--
+            if (damagedTraces > 0 && isLooping(point)) {
+                hasUnfinishedLoop = true
+            }
         }
 
         fun fill() {
@@ -158,30 +160,24 @@ object Day09 {
                 .keys
         }
 
-        fun hasUnfinishedLoop(): Boolean {
-            val seen = Array(rows) { BooleanArray(columns) }
-            for (row in 0 until rows) {
-                for (column in 0 until columns) {
-                    val start = Point(x = column, y = row)
-                    if (!isTrace(start) || seen[row][column]) continue
-                    var previous: Point? = null
-                    var current = start
-                    var length = 0
-                    while (true) {
-                        seen[current.y][current.x] = true
-                        length++
-                        val next = getDirections(current)
-                            .mapNotNull { getNeighbour(current, it) }
-                            .firstOrNull { it != previous }
-                            ?: break
-                        if (next == start) return length < traceCells
-                        if (!isTrace(next)) break
-                        previous = current
-                        current = next
-                    }
-                }
+        private fun isLooping(start: Point): Boolean {
+            val ends = getDirections(start).map { direction ->
+                getNeighbour(start, direction)
             }
-            return false
+            if (ends.any { it == null || isDamaged(it) }) {
+                return false
+            }
+            var previous = start
+            var current = ends.first()!!
+            while (current != start) {
+                if (isDamaged(current)) return false
+                val next = getDirections(current)
+                    .mapNotNull { direction -> getNeighbour(current, direction) }
+                    .first { it != previous }
+                previous = current
+                current = next
+            }
+            return true
         }
 
         fun getTotalTimeToPrint(): Long {
