@@ -56,7 +56,7 @@ object Day09 {
 
         // Search for the next unknown trace with the least amount of possibilities
         var nextPoint: Point? = null
-        var nextCandidates: List<Char> = emptyList()
+        var nextCandidates: Set<Char> = emptySet()
         for (row in 0 until grid.rows) {
             for (column in 0 until grid.columns) {
                 val point = Point(x = column, y = row)
@@ -138,7 +138,7 @@ object Day09 {
             }
         }
 
-        fun getCandidates(point: Point): List<Char> {
+        fun getCandidates(point: Point): Set<Char> {
             val required = mutableSetOf<Direction>()
             val forbidden = mutableSetOf<Direction>()
             for (direction in DIRECTIONS) {
@@ -156,7 +156,6 @@ object Day09 {
             return VALID_TRACES
                 .filterValues { directions -> directions.containsAll(required) && directions.none { it in forbidden } }
                 .keys
-                .toList()
         }
 
         fun hasUnfinishedLoop(): Boolean {
