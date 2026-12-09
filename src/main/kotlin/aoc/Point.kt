@@ -1,5 +1,7 @@
 package aoc
 
+import kotlin.math.abs
+
 data class Point(
     val x: Int,
     val y: Int
@@ -7,5 +9,26 @@ data class Point(
 
     override fun toString(): String {
         return "$x,$y"
+    }
+
+    fun move(direction: Direction): Point {
+        return Point(x = direction.dx + x, y = direction.dy + y)
+    }
+
+}
+
+enum class Direction(val dx: Int, val dy: Int) {
+    UP(dx = 0, dy = -1),
+    DOWN(dx = 0, dy = 1),
+    LEFT(dx = -1, dy = 0),
+    RIGHT(dx = 1, dy = 0);
+
+    fun opposite(): Direction {
+        return when (this) {
+            UP -> DOWN
+            DOWN -> UP
+            LEFT -> RIGHT
+            RIGHT -> LEFT
+        }
     }
 }
