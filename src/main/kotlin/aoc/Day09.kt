@@ -1,7 +1,5 @@
 package aoc
 
-import kotlin.collections.indices
-
 object Day09 {
 
     /**
@@ -22,7 +20,7 @@ object Day09 {
         val rows = input.size
         val columns = input[0].length
         val entries = Array(rows) { row ->
-            Array(columns) { column ->
+            CharArray(columns) { column ->
                 input[row][column]
             }
         }
@@ -33,7 +31,7 @@ object Day09 {
     }
 
     fun part1(grid: Grid): Long {
-        fill(grid)
+        grid.fill()
         return grid.getTotalTimeToPrint()
     }
 
@@ -44,16 +42,16 @@ object Day09 {
 
     fun solve(grid: Grid): Grid? {
         // Fill as much as possible before continuing, same as part 1
-        fill(grid)
+        grid.fill()
+
+        // We can have a loop that doesn't traverse the entire grid, so exit if this happens
+        if (grid.hasUnfinishedLoop()) {
+            return null
+        }
 
         // Check if we found our solution
         if (grid.damagedTraces == 0) {
             return grid
-        }
-
-        // Check if the grid is still valid and exit early if not
-        if (grid.hasDeadCell() || grid.hasBrokenKnownTrace() || grid.hasPrematureLoop()) {
-            return null
         }
 
         // Search for the next unknown trace with the least amount of possibilities
@@ -62,8 +60,10 @@ object Day09 {
         for (row in 0 until grid.rows) {
             for (column in 0 until grid.columns) {
                 val point = Point(x = column, y = row)
-                if (!grid.isUnknownTrace(point)) continue
-                val candidates = grid.getAllValidCandidates(point)
+                if (!grid.isDamaged(point)) continue
+                val candidates = grid.getCandidates(point)
+                // Dead cell: no trace fits here, so this branch is invalid
+                if (candidates.isEmpty()) return null
                 if (nextPoint == null || candidates.size < nextCandidates.size) {
                     nextPoint = point
                     nextCandidates = candidates
@@ -71,95 +71,112 @@ object Day09 {
             }
         }
 
-        // Solve recursively
+        // Solve recursively, only re-deducing around the guessed cell
+        val point = nextPoint!!
         for (candidate in nextCandidates) {
-            val copy = grid.copy().apply { set(candidate, nextPoint!!) }
+            val copy = grid.copy()
+            copy.set(point, candidate)
+            copy.fillNear(point)
             solve(copy)?.let { return it }
         }
         return null
     }
 
+    class Grid(private val cells: Array<CharArray>) {
 
-    fun fill(grid: Grid) {
-        var lastDamagedTraces = 0
-        while (lastDamagedTraces != grid.damagedTraces) {
-            lastDamagedTraces = grid.damagedTraces
-            for (row in 0 until grid.rows) {
-                for (column in 0 until grid.columns) {
-                    grid.recover(Point(x = column, y = row))
-                }
-            }
-        }
-    }
+        val rows = cells.size
+        val columns = cells[0].size
 
-    class Grid(
-        private val entries: Array<Array<Char>>
-    ) {
+        var damagedTraces = count(DAMAGED)
+            private set
 
-        val rows = entries.size
-        val columns = entries[0].size
-        var damagedTraces = count('.')
-        private val obstructions = count('#')
-        private val traces = listOf('|', '-', 'F', '7', 'L', 'J')
-        private val allDirections = listOf(Direction.UP, Direction.DOWN, Direction.LEFT, Direction.RIGHT)
+        private val traceCells = rows * columns - count(OBSTRUCTION)
 
-        fun copy(): Grid {
-            val newArray = Array(rows) { row -> Array(columns) { column -> entries[row][column] } }
-            return Grid(newArray)
+        fun copy() = Grid(Array(rows) { cells[it].copyOf() })
+
+        operator fun get(point: Point): Char = cells[point.y][point.x]
+
+        fun isDamaged(point: Point) = this[point] == DAMAGED
+
+        fun isTrace(point: Point) = this[point] in VALID_TRACES
+
+        fun set(point: Point, trace: Char) {
+            cells[point.y][point.x] = trace
+            damagedTraces--
         }
 
-        fun hasDeadCell(): Boolean {
+        fun fill() {
+            val damaged = mutableListOf<Point>()
             for (row in 0 until rows) {
                 for (column in 0 until columns) {
-                    val point = Point(x = column, y = row)
-                    if (isUnknownTrace(point) && getAllValidCandidates(point).isEmpty()) {
-                        return true
+                    if (cells[row][column] == DAMAGED) {
+                        damaged.add(Point(x = column, y = row))
                     }
                 }
             }
-            return false
+            fill(damaged)
         }
 
-        fun hasBrokenKnownTrace(): Boolean {
-            for (row in 0 until rows) {
-                for (column in 0 until columns) {
-                    val point = Point(x = column, y = row)
-                    if (!isKnownTrace(point)) continue
-                    for (direction in getDirections(getTraceAt(point))) {
-                        val newPoint = getPointAtDirection(point, direction) ?: return true
-                        if (isKnownTrace(newPoint)
-                            && !getDirections(getTraceAt(newPoint)).contains(direction.opposite())
-                        ) {
-                            return true
-                        }
-                    }
+        fun fillNear(point: Point) {
+            fill(getDamagedNeighbors(point))
+        }
+
+        private fun fill(initial: List<Point>) {
+            val queue = ArrayDeque(initial)
+            while (queue.isNotEmpty()) {
+                val point = queue.removeFirst()
+                if (!isDamaged(point)) continue
+                val trace = getCandidates(point).singleOrNull() ?: continue
+                set(point, trace)
+                queue.addAll(getDamagedNeighbors(point))
+            }
+        }
+
+        private fun getDamagedNeighbors(point: Point): List<Point> {
+            return DIRECTIONS.mapNotNull { direction ->
+                getNeighbour(point, direction)?.takeIf { isDamaged(it) }
+            }
+        }
+
+        fun getCandidates(point: Point): List<Char> {
+            val required = mutableSetOf<Direction>()
+            val forbidden = mutableSetOf<Direction>()
+            for (direction in DIRECTIONS) {
+                val neighbour = getNeighbour(point, direction)
+                when {
+                    // border or obstruction
+                    neighbour == null -> forbidden += direction
+                    isDamaged(neighbour) -> {}
+                    // Neighbor points back to this point
+                    direction.opposite() in getDirections(neighbour) -> required += direction
+                    // Neighbor points away
+                    else -> forbidden += direction
                 }
             }
-            return false
+            return VALID_TRACES
+                .filterValues { directions -> directions.containsAll(required) && directions.none { it in forbidden } }
+                .keys
+                .toList()
         }
 
-        fun hasPrematureLoop(): Boolean {
-            val total = getVisitablePoints()
+        fun hasUnfinishedLoop(): Boolean {
             val seen = Array(rows) { BooleanArray(columns) }
             for (row in 0 until rows) {
                 for (column in 0 until columns) {
                     val start = Point(x = column, y = row)
-                    if (!isKnownTrace(start) || seen[row][column]) continue
+                    if (!isTrace(start) || seen[row][column]) continue
                     var previous: Point? = null
                     var current = start
                     var length = 0
                     while (true) {
                         seen[current.y][current.x] = true
                         length++
-                        val next = getDirections(getTraceAt(current))
-                            .mapNotNull { getPointAtDirection(current, it) }
+                        val next = getDirections(current)
+                            .mapNotNull { getNeighbour(current, it) }
                             .firstOrNull { it != previous }
                             ?: break
-                        if (next == start) {
-                            if (length < total) return true
-                            break
-                        }
-                        if (!isKnownTrace(next)) break
+                        if (next == start) return length < traceCells
+                        if (!isTrace(next)) break
                         previous = current
                         current = next
                     }
@@ -168,129 +185,53 @@ object Day09 {
             return false
         }
 
-        fun getVisitablePoints(): Int {
-            return rows * columns - obstructions
-        }
-
-        fun set(char: Char, point: Point) {
-            entries[point.y][point.x] = char
-            damagedTraces--
-        }
-
-        private fun count(char: Char): Int {
-            var total = 0
-            for (row in entries.indices) {
-                for (column in entries[row].indices) {
-                    if (entries[row][column] == char) {
-                        total++
-                    }
-                }
-            }
-            return total
-        }
-
-        fun getTraceAt(point: Point): Char {
-            return entries[point.y][point.x]
-        }
-
-        fun isKnownTrace(point: Point): Boolean {
-            val trace = getTraceAt(point)
-            return trace != '.' && trace != '#'
-        }
-
-        fun isUnknownTrace(point: Point): Boolean {
-            return getTraceAt(point) == '.'
-        }
-
-        fun recover(point: Point) {
-            if (!isUnknownTrace(point)) return
-            val candidates = getAllValidCandidates(point)
-            if (candidates.size == 1) {
-                set(candidates.first(), point)
-            }
-        }
-
-        fun getAllValidCandidates(point: Point): List<Char> {
-            val required = mutableSetOf<Direction>()
-            val forbidden = mutableSetOf<Direction>()
-
-            allDirections.forEach { direction ->
-                val neighbour = getPointAtDirection(point, direction)
-                when {
-                    // Border or obstruction
-                    neighbour == null -> forbidden.add(direction)
-                    isUnknownTrace(neighbour) -> {
-                        // No-op
-                    }
-                    // Known neighbor pointing back at us
-                    getDirections(getTraceAt(neighbour)).contains(direction.opposite()) -> {
-                        required.add(direction)
-                    }
-                    // Known neighbor facing elsewhere
-                    else -> forbidden.add(direction)
-                }
-            }
-
-            return traces.filter { trace ->
-                val directions = getDirections(trace)
-                directions.containsAll(required) && directions.none { it in forbidden }
-            }
-
-        }
-
-        fun getPointAtDirection(point: Point, direction: Direction): Point? {
-            val nextPoint = point.move(direction)
-            return if (nextPoint.x in 0..<columns && nextPoint.y in 0..<rows && entries[nextPoint.y][nextPoint.x] != '#') {
-                nextPoint
-            } else {
-                null
-            }
-        }
-
-        fun getDirections(char: Char): List<Direction> {
-            return when (char) {
-                '|' -> listOf(Direction.UP, Direction.DOWN)
-                '-' -> listOf(Direction.LEFT, Direction.RIGHT)
-                'F' -> listOf(Direction.DOWN, Direction.RIGHT)
-                '7' -> listOf(Direction.DOWN, Direction.LEFT)
-                'L' -> listOf(Direction.UP, Direction.RIGHT)
-                'J' -> listOf(Direction.UP, Direction.LEFT)
-                else -> emptyList()
-            }
-        }
-
         fun getTotalTimeToPrint(): Long {
             var total = 0L
-            for (row in entries.indices) {
-                for (column in entries[row].indices) {
-                    val positionFactor = (1 + row + column * 1000)
-                    total += getPrintingTimeUs(entries[row][column]) * positionFactor
+            for (row in 0 until rows) {
+                for (column in 0 until columns) {
+                    val baseTime = TIME_TO_PRINT[cells[row][column]] ?: 0
+                    total += baseTime.toLong() * (1 + row + 1000L * column)
                 }
             }
             return total
         }
 
-        fun getPrintingTimeUs(char: Char): Int {
-            return when (char) {
-                '|' -> 2
-                '-' -> 3
-                'F' -> 5
-                '7' -> 7
-                'L' -> 11
-                'J' -> 13
-                else -> 0
-            }
+        fun count(char: Char): Int {
+            return cells.sumOf { row -> row.count { value -> value == char } }
         }
 
-        fun print() {
-            for (row in entries.indices) {
-                for (column in entries[row].indices) {
-                    print(entries[row][column])
-                }
-                println()
-            }
+        private fun getDirections(point: Point): Set<Direction> {
+            return VALID_TRACES[this[point]].orEmpty()
         }
 
+        private fun getNeighbour(point: Point, direction: Direction): Point? {
+            val next = point.move(direction)
+            val inside = next.x in 0..<columns && next.y in 0..<rows
+            return next.takeIf { inside && this[it] != OBSTRUCTION }
+        }
+
+        companion object {
+            const val DAMAGED = '.'
+            const val OBSTRUCTION = '#'
+
+            val DIRECTIONS = listOf(Direction.UP, Direction.DOWN, Direction.LEFT, Direction.RIGHT)
+            val VALID_TRACES = mapOf(
+                '|' to setOf(Direction.UP, Direction.DOWN),
+                '-' to setOf(Direction.LEFT, Direction.RIGHT),
+                'F' to setOf(Direction.DOWN, Direction.RIGHT),
+                '7' to setOf(Direction.DOWN, Direction.LEFT),
+                'L' to setOf(Direction.UP, Direction.RIGHT),
+                'J' to setOf(Direction.UP, Direction.LEFT),
+            )
+            val TIME_TO_PRINT = mapOf(
+                '|' to 2,
+                '-' to 3,
+                'F' to 5,
+                '7' to 7,
+                'L' to 11,
+                'J' to 13
+            )
+        }
     }
 
 }
