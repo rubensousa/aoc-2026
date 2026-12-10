@@ -15,6 +15,10 @@ data class Point(
         return Point(x = direction.dx + x, y = direction.dy + y)
     }
 
+    fun manhattanDistance(other: Point): Int {
+        return abs(x - other.x) + abs(y - other.y)
+    }
+
 }
 
 enum class Direction(val dx: Int, val dy: Int) {
