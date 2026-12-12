@@ -6,7 +6,10 @@ object Day12 {
     fun main(args: Array<String>) {
         val input = readValues("day12-small.txt")
         val rooms = parse(input)
-        part1(rooms).printObject()
+        // We can solve at most 5 recursions with the non optimized solution
+        repeat(5) { recursions ->
+            printAndReport { part1NonOptimized(rooms, recursions = recursions) }
+        }
     }
 
     fun part1(rooms: Map<Char, Room>): Long {
@@ -14,6 +17,21 @@ object Day12 {
         val layout = room.resolveLayout(rooms)
         val distance = bfs(layout)
         return distance!!
+    }
+
+    /**
+     * Solve the example case using a non optimized solution so we can validate the optimized one later
+     */
+    fun part1NonOptimized(rooms: Map<Char, Room>, recursions: Int): Long {
+        return solve(room = rooms['T']!!, rooms, recursions)!!
+    }
+
+    fun solve(room: Room, rooms: Map<Char, Room>, recursions: Int): Long? {
+        var currentRoom = room
+        repeat(recursions) {
+            currentRoom = currentRoom.expand(rooms)
+        }
+        return bfs(currentRoom.resolveLayout(rooms))
     }
 
     fun bfs(layout: Grid): Long? {
