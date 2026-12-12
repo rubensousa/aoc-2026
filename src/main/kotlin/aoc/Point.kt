@@ -11,6 +11,10 @@ data class Point(
         return "$x,$y"
     }
 
+    fun move(dx: Int, dy: Int): Point {
+        return Point(x = dx + x, y = dy + y)
+    }
+
     fun move(direction: Direction): Point {
         return Point(x = direction.dx + x, y = direction.dy + y)
     }

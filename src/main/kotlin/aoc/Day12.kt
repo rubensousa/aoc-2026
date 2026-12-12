@@ -4,49 +4,205 @@ object Day12 {
 
     @JvmStatic
     fun main(args: Array<String>) {
-        val input = readValues("day12-small.txt")
-        val rooms = parse(input)
-        // We can solve at most 5 recursions with the non optimized solution
-        repeat(5) { recursions ->
-            printAndReport { part1NonOptimized(rooms, recursions = recursions) }
+        val rooms = parse(readValues("day12-small.txt"))
+        printAndReport { part1(rooms) }
+    }
+
+    /**
+     * Rooms can connect between themselves from a given direction.
+     * Example:
+     * 9 -> T
+     * T -> 9
+     *
+     * T
+     * v
+     * 9
+     *
+     * If we save the shortest paths from every room and every direction,
+     * we don't need to compute their full layouts every time
+     */
+    fun part1(rooms: Map<Char, Room>): Long {
+        val recursions = 8
+        val levels = mutableListOf(findShortestDoorDistances(rooms))
+        repeat(recursions) {
+            levels += expand(rooms, levels.last())
+        }
+        val room = rooms['T']!!
+        val template = room.template
+        val possibleDoors = List(template.size) { row ->
+            Door(point = Point(x = 0, y = row), direction = Direction.LEFT)
+        }
+        return findShortestDoorDistance(
+            template = template,
+            level = levels[recursions],
+            sources = possibleDoors
+        ) { door ->
+            door.point.x == template.size - 1 && door.direction == Direction.RIGHT
+        }!!
+    }
+
+    fun findShortestDoorDistances(rooms: Map<Char, Room>): ShortestDoorDistances {
+        val distances = ShortestDoorDistances()
+        val directions = Direction.entries
+        rooms.values.forEach { room ->
+            val grid = room.layout
+            val doorDistances = DoorDistances()
+            for (i in directions.indices) {
+                val fromDirection = directions[i]
+                val fromDoor = grid.getDoor(fromDirection)
+                for (j in i + 1 until directions.size) {
+                    val toDirection = directions[j]
+                    val toDoor = grid.getDoor(toDirection)
+                    grid.getShortestDistance(from = fromDoor.point, to = toDoor.point)?.let { distance ->
+                        doorDistances.link(
+                            from = fromDirection,
+                            to = toDirection,
+                            value = distance.toLong()
+                        )
+                    }
+                }
+            }
+            distances.add(room.id, doorDistances)
+        }
+        return distances
+    }
+
+    fun expand(rooms: Map<Char, Room>, previous: ShortestDoorDistances): ShortestDoorDistances {
+        val distances = ShortestDoorDistances()
+        rooms.values.forEach { room ->
+            distances.add(room.id, findTemplateDoorDistances(room.template, previous))
+        }
+        return distances
+    }
+
+    fun findTemplateDoorDistances(template: Grid, previous: ShortestDoorDistances): DoorDistances {
+        val doorDistances = DoorDistances()
+        val directions = Direction.entries
+        for (i in directions.indices) {
+            val fromDirection = directions[i]
+            val fromDoor = template.getDoor(fromDirection)
+            for (j in i + 1 until directions.size) {
+                val toDirection = directions[j]
+                val toDoor = template.getDoor(toDirection)
+                findShortestDoorDistance(
+                    template = template,
+                    level = previous,
+                    sources = listOf(fromDoor),
+                    isTarget = { target -> target == toDoor }
+                )?.let { distance ->
+                    doorDistances.link(
+                        from = fromDirection,
+                        to = toDirection,
+                        value = distance
+                    )
+                }
+            }
+        }
+        return doorDistances
+    }
+
+    fun findShortestDoorDistance(
+        template: Grid,
+        level: ShortestDoorDistances,
+        sources: List<Door>,
+        isTarget: (Door) -> Boolean,
+    ): Long? {
+        val distances = mutableMapOf<Door, Long>()
+        val queue = ArrayDeque<Door>()
+        val visited = mutableSetOf<Door>()
+        sources.forEach { door ->
+            distances[door] = 0
+            queue.add(door)
+            visited.add(door)
+        }
+        while (queue.isNotEmpty()) {
+            val door = queue.removeFirst()
+            val distance = distances[door]!!
+            getDoorMoves(template, level, door).forEach { move ->
+                val candidate = distance + move.cost
+                val current = distances[move.door]
+                if (current == null || candidate < current) {
+                    distances[move.door] = candidate
+                    if (!visited.contains(move.door)) {
+                        visited.add(move.door)
+                        queue.add(move.door)
+                    }
+                }
+            }
+        }
+        return distances.filterKeys(isTarget).values.minOrNull()
+    }
+
+    fun getDoorMoves(
+        template: Grid,
+        level: ShortestDoorDistances,
+        door: Door
+    ): List<DoorMove> {
+        return buildList {
+            val doorDistances = level.get(template.get(y = door.point.y, x = door.point.x))
+            Direction.entries.mapNotNull { direction ->
+                doorDistances.get(from = door.direction, to = direction)?.let { distance ->
+                    add(DoorMove(door = Door(point = door.point, direction = direction), cost = distance))
+                }
+            }
+            val nextPoint = door.point.move(door.direction)
+            if (template.contains(nextPoint)) {
+                add(DoorMove(door = Door(point = nextPoint, direction = door.direction.opposite()), cost = 1))
+            }
         }
     }
 
-    fun part1(rooms: Map<Char, Room>): Long {
-        val room = rooms['T']!!
-        val layout = room.resolveLayout(rooms)
-        val distance = bfs(layout)
-        return distance!!
+    class DoorDistances {
+
+        private val entries = mutableMapOf<Direction, MutableMap<Direction, Long>>()
+
+        fun link(from: Direction, to: Direction, value: Long) {
+            val fromMap = entries.getOrPut(from) { mutableMapOf() }
+            fromMap[to] = value
+            val toMap = entries.getOrPut(to) { mutableMapOf() }
+            toMap[from] = value
+        }
+
+        fun get(from: Direction, to: Direction): Long? {
+            return entries[from]?.get(to)
+        }
+
+    }
+
+    class ShortestDoorDistances {
+
+        private val entries = mutableMapOf<Char, DoorDistances>()
+
+        fun add(roomId: Char, doorDistances: DoorDistances) {
+            entries[roomId] = doorDistances
+        }
+
+        fun get(roomId: Char): DoorDistances {
+            return entries[roomId] ?: DoorDistances()
+        }
+
     }
 
     /**
      * Solve the example case using a non optimized solution so we can validate the optimized one later
      */
-    fun part1NonOptimized(rooms: Map<Char, Room>, recursions: Int): Long {
-        return solve(room = rooms['T']!!, rooms, recursions)!!
-    }
-
-    fun solve(room: Room, rooms: Map<Char, Room>, recursions: Int): Long? {
-        var currentRoom = room
+    fun part1NonOptimized(rooms: Map<Char, Room>, recursions: Int): Int {
+        var currentRoom = rooms['T']!!
         repeat(recursions) {
             currentRoom = currentRoom.expand(rooms)
         }
-        return bfs(currentRoom.resolveLayout(rooms))
+        val resolvedGrid = currentRoom.resolveLayout(rooms)
+        return bfs(resolvedGrid)!!
     }
 
-    fun bfs(layout: Grid): Long? {
+    fun bfs(layout: Grid): Int? {
         val queue = ArrayDeque<Path>()
         val visited = mutableSetOf<Point>()
         // Start from valid left points
         for (row in 0 until layout.size) {
             if (layout.isPathAt(y = row, x = 0)) {
                 val point = Point(y = row, x = 0)
-                queue.add(
-                    Path(
-                        point = point,
-                        length = 0
-                    )
-                )
+                queue.add(Path(point = point, length = 0))
                 visited.add(point)
             }
         }
@@ -56,7 +212,7 @@ object Day12 {
             if (currentPath.point.x == layout.size - 1) {
                 return currentPath.length
             }
-            layout.getPathNeighbours(currentPath.point).forEach { nextPoint ->
+            layout.getPathNeighbors(currentPath.point).forEach { nextPoint ->
                 if (!visited.contains(nextPoint)) {
                     visited.add(nextPoint)
                     queue.add(currentPath.next(nextPoint))
@@ -70,7 +226,7 @@ object Day12 {
 
     data class Path(
         val point: Point,
-        val length: Long,
+        val length: Int,
     ) {
 
         fun next(point: Point): Path {
@@ -134,18 +290,16 @@ object Day12 {
             }
             return expandedGrid
         }
-
     }
 
     class Grid(
         private val entries: Array<CharArray>
     ) {
 
-        val rows: Int = entries.size
         val columns: Int = entries[0].size
         val size = entries.size
 
-        constructor(size: Int) : this(Array(size) { CharArray(size) { '.' } })
+        constructor(size: Int) : this(Array(size) { CharArray(size) { '#' } })
 
         fun get(y: Int, x: Int): Char = entries[y][x]
 
@@ -153,16 +307,56 @@ object Day12 {
             entries[y][x] = value
         }
 
+        fun contains(point: Point): Boolean {
+            return point.x in 0..<size && point.y in 0..<size
+        }
+
         fun isPathAt(y: Int, x: Int): Boolean {
             return entries[y][x] == '.'
         }
 
-        fun getPathNeighbours(point: Point): List<Point> {
+        fun getShortestDistance(from: Point, to: Point): Int? {
+            val queue = ArrayDeque<Path>()
+            val visited = mutableSetOf<Point>()
+            visited.add(from)
+            queue.add(
+                Path(
+                    point = from,
+                    length = 0
+                )
+            )
+            while (queue.isNotEmpty()) {
+                val currentPath = queue.removeFirst()
+                if (currentPath.point == to) {
+                    return currentPath.length
+                }
+                getPathNeighbors(currentPath.point).forEach { nextPoint ->
+                    if (!visited.contains(nextPoint)) {
+                        visited.add(nextPoint)
+                        queue.add(currentPath.next(nextPoint))
+                    }
+                }
+            }
+            return null
+        }
+
+        fun getDoor(direction: Direction): Door {
+            val middle = size / 2
+            val last = size - 1
+            val point = when (direction) {
+                Direction.UP -> Point(x = middle, y = 0)
+                Direction.DOWN -> Point(x = middle, y = last)
+                Direction.LEFT -> Point(x = 0, y = middle)
+                Direction.RIGHT -> Point(x = last, y = middle)
+            }
+            return Door(point = point, direction = direction)
+        }
+
+        fun getPathNeighbors(point: Point): List<Point> {
             return Direction.entries.mapNotNull { direction ->
                 val nextPoint = point.move(direction)
                 nextPoint.takeIf {
-                    nextPoint.x in 0..<size && nextPoint.y in 0..<size
-                            && isPathAt(y = nextPoint.y, x = nextPoint.x)
+                    contains(nextPoint) && isPathAt(y = nextPoint.y, x = nextPoint.x)
                 }
             }
         }
@@ -181,12 +375,8 @@ object Day12 {
             }
             return stringBuilder.toString()
         }
-
-        companion object {
-
-        }
-
     }
+
 
     private fun parse(input: List<String>): Map<Char, Room> {
         val rooms = mutableMapOf<Char, Room>()
@@ -219,17 +409,24 @@ object Day12 {
         return rooms
     }
 
+    data class Door(
+        val point: Point,
+        val direction: Direction,
+    )
 
-}
+    data class DoorMove(
+        val door: Door,
+        val cost: Long,
+    )
 
+    data class LongPoint(
+        val x: Long,
+        val y: Long
+    ) {
 
-data class LongPoint(
-    val x: Long,
-    val y: Long
-) {
+        fun move(direction: Direction): LongPoint {
+            return LongPoint(x = direction.dx + x, y = direction.dy + y)
+        }
 
-    fun move(direction: Direction): LongPoint {
-        return LongPoint(x = direction.dx + x, y = direction.dy + y)
     }
-
 }
