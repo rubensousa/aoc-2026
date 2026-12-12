@@ -10,12 +10,58 @@ object Day12 {
     }
 
     fun part1(rooms: Map<Char, Room>): Long {
-        var room = rooms['T']!!
-        room.resolveLayout(rooms).print()
-        repeat(1) {
-            room = room.expand(rooms)
+        val room = rooms['T']!!
+        val layout = room.resolveLayout(rooms)
+        val distance = bfs(layout)
+        return distance!!
+    }
+
+    fun bfs(layout: Grid): Long? {
+        val queue = ArrayDeque<Path>()
+        val visited = mutableSetOf<Point>()
+        // Start from valid left points
+        for (row in 0 until layout.size) {
+            if (layout.isPathAt(y = row, x = 0)) {
+                val point = Point(y = row, x = 0)
+                queue.add(
+                    Path(
+                        point = point,
+                        length = 0
+                    )
+                )
+                visited.add(point)
+            }
         }
-        return 0L
+
+        while (queue.isNotEmpty()) {
+            val currentPath = queue.removeFirst()
+            if (currentPath.point.x == layout.size - 1) {
+                return currentPath.length
+            }
+            layout.getPathNeighbours(currentPath.point).forEach { nextPoint ->
+                if (!visited.contains(nextPoint)) {
+                    visited.add(nextPoint)
+                    queue.add(currentPath.next(nextPoint))
+                }
+            }
+
+        }
+        // Path from left to right not found
+        return null
+    }
+
+    data class Path(
+        val point: Point,
+        val length: Long,
+    ) {
+
+        fun next(point: Point): Path {
+            return Path(
+                point = point,
+                length = length + 1
+            )
+        }
+
     }
 
     data class Room(
@@ -89,6 +135,20 @@ object Day12 {
             entries[y][x] = value
         }
 
+        fun isPathAt(y: Int, x: Int): Boolean {
+            return entries[y][x] == '.'
+        }
+
+        fun getPathNeighbours(point: Point): List<Point> {
+            return Direction.entries.mapNotNull { direction ->
+                val nextPoint = point.move(direction)
+                nextPoint.takeIf {
+                    nextPoint.x in 0..<size && nextPoint.y in 0..<size
+                            && isPathAt(y = nextPoint.y, x = nextPoint.x)
+                }
+            }
+        }
+
         fun print() {
             println(toString())
         }
@@ -102,6 +162,10 @@ object Day12 {
                 stringBuilder.appendLine()
             }
             return stringBuilder.toString()
+        }
+
+        companion object {
+
         }
 
     }
