@@ -4,7 +4,7 @@ object Day12 {
 
     @JvmStatic
     fun main(args: Array<String>) {
-        val rooms = parse(readValues("day12-small.txt"))
+        val rooms = parse(readValues("day12.txt"))
         printAndReport { part1(rooms) }
     }
 
